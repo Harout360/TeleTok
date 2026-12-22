@@ -432,7 +432,7 @@ async def _process_instagram_urls(urls, message: Message, bot: Bot,
             retry_count = 0
             last_error = None
             post = None
-            loader = insta_loader
+            loader = anonymous_loader
 
             while retry_count < max_retries and post is None:
                 try:
@@ -465,12 +465,6 @@ async def _process_instagram_urls(urls, message: Message, bot: Bot,
                     if retry_count == max_retries:
                         raise
                 except instaloader.exceptions.BadResponseException as e:
-                    if "login_required" in str(e):
-                        logger.info(
-                            "Session expired, attempting to refresh...")
-                        if await login_to_instagram(force_new=True):
-                            retry_count += 1
-                            continue
                     retry_count += 1
                     last_error = e
                     logger.warning(
@@ -478,13 +472,11 @@ async def _process_instagram_urls(urls, message: Message, bot: Bot,
                     if retry_count == max_retries:
                         raise
                 except TypeError as e:
-                    # Instagram returned an empty/invalid response, usually because
-                    # the session is expired or unauthenticated (rate-limited).
+                    # Instagram returned an empty/invalid response. Retry without
+                    # logging in again: repeated password logins get accounts flagged.
                     if "NoneType" in str(e):
                         logger.warning(
-                            "Instagram returned an empty response, session may be invalid. "
-                            "Attempting to refresh login...")
-                        await login_to_instagram(force_new=True)
+                            f"Retry {retry_count + 1}/{max_retries} after empty response: {e}")
                         retry_count += 1
                         last_error = e
                         if retry_count == max_retries:
